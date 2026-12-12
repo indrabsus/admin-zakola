@@ -7,6 +7,7 @@ import AppShell from "@/components/app-shell"
 import Modal from "@/components/modal"
 import SortableTh from "@/components/sortable-th"
 import { apiFetch, waFetch } from "@/lib/api"
+import { getUser, isAdminTendik } from "@/lib/auth"
 import { useSort } from "@/lib/use-sort"
 import type { WaStatus, WaStatusResponse } from "@/types/whatsapp"
 
@@ -235,6 +236,7 @@ const printKehadiranBulanan = (staf: StafItem, absen: AbsenItem[], year: number,
 }
 
 export default function StafPage() {
+  const [readOnlyTendik, setReadOnlyTendik] = useState(false)
   const [data, setData] = useState<StafItem[]>([])
   const [loading, setLoading] = useState(true)
 
@@ -271,6 +273,11 @@ export default function StafPage() {
   const [sendProgress, setSendProgress] = useState({ done: 0, total: 0 })
 
   useEffect(() => {
+    const onlyTendik = isAdminTendik(getUser())
+    setReadOnlyTendik(onlyTendik)
+
+    if (onlyTendik) return
+
     const loadWaStatus = async () => {
       try {
         const res: { data: WaStatusResponse } = await waFetch("/wa/status")
@@ -289,7 +296,7 @@ export default function StafPage() {
     try {
       setLoading(true)
 
-      const [guruRes, tendikRes] = await Promise.all([apiFetch("/data/guru"), apiFetch("/data/tendik")])
+      const onlyTendik = isAdminTendik(getUser())
 
       const mapItem = (item: RawStafRow, role: StafRole): StafItem => ({
         id_data: item.id_data,
@@ -301,14 +308,24 @@ export default function StafPage() {
         role,
       })
 
-      const guru: StafItem[] = (Array.isArray(guruRes.data) ? guruRes.data : []).map((item: RawStafRow) =>
-        mapItem(item, "guru")
-      )
-      const tendik: StafItem[] = (Array.isArray(tendikRes.data) ? tendikRes.data : []).map((item: RawStafRow) =>
-        mapItem(item, "tendik")
-      )
+      if (onlyTendik) {
+        const tendikRes = await apiFetch("/data/tendik")
+        const tendik: StafItem[] = (Array.isArray(tendikRes.data) ? tendikRes.data : []).map((item: RawStafRow) =>
+          mapItem(item, "tendik")
+        )
+        setData(tendik)
+      } else {
+        const [guruRes, tendikRes] = await Promise.all([apiFetch("/data/guru"), apiFetch("/data/tendik")])
 
-      setData([...guru, ...tendik])
+        const guru: StafItem[] = (Array.isArray(guruRes.data) ? guruRes.data : []).map((item: RawStafRow) =>
+          mapItem(item, "guru")
+        )
+        const tendik: StafItem[] = (Array.isArray(tendikRes.data) ? tendikRes.data : []).map((item: RawStafRow) =>
+          mapItem(item, "tendik")
+        )
+
+        setData([...guru, ...tendik])
+      }
     } catch (err) {
       Swal.fire("Error", err instanceof Error ? err.message : "Terjadi kesalahan", "error")
     } finally {
@@ -637,34 +654,42 @@ export default function StafPage() {
     <AppShell>
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800">Staf</h1>
-          <p className="text-sm text-slate-500">Daftar guru dan tenaga kependidikan (tendik).</p>
+          <h1 className="text-2xl font-bold text-slate-800">{readOnlyTendik ? "Data Tendik" : "Staf"}</h1>
+          <p className="text-sm text-slate-500">
+            {readOnlyTendik
+              ? "Daftar tenaga kependidikan (tendik) untuk cetak kehadiran."
+              : "Daftar guru dan tenaga kependidikan (tendik)."}
+          </p>
         </div>
 
         <div className="flex flex-wrap items-end gap-3">
-          <button
-            onClick={openTambah}
-            className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
-          >
-            <Plus size={16} />
-            Tambah Staf
-          </button>
+          {!readOnlyTendik && (
+            <>
+              <button
+                onClick={openTambah}
+                className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+              >
+                <Plus size={16} />
+                Tambah Staf
+              </button>
 
-          <button
-            onClick={openKirimWa}
-            disabled={selected.size === 0 || waStatus !== "ready"}
-            title={
-              waStatus !== "ready"
-                ? "Server WhatsApp tidak terhubung"
-                : selected.size === 0
-                ? "Pilih minimal satu staf"
-                : undefined
-            }
-            className="inline-flex items-center gap-2 rounded-xl bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-700 disabled:cursor-not-allowed disabled:bg-slate-300"
-          >
-            <MessageCircle size={16} />
-            Kirim WA{selected.size > 0 ? ` (${selected.size})` : ""}
-          </button>
+              <button
+                onClick={openKirimWa}
+                disabled={selected.size === 0 || waStatus !== "ready"}
+                title={
+                  waStatus !== "ready"
+                    ? "Server WhatsApp tidak terhubung"
+                    : selected.size === 0
+                    ? "Pilih minimal satu staf"
+                    : undefined
+                }
+                className="inline-flex items-center gap-2 rounded-xl bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+              >
+                <MessageCircle size={16} />
+                Kirim WA{selected.size > 0 ? ` (${selected.size})` : ""}
+              </button>
+            </>
+          )}
 
           <div>
             <label className="mb-1 block text-xs text-slate-500">Bulan Kehadiran (untuk Print)</label>
@@ -689,14 +714,16 @@ export default function StafPage() {
             <table className="w-full text-sm">
               <thead className="border-b bg-slate-50">
                 <tr>
-                  <th className="w-10 px-4 py-3 text-center">
-                    <input
-                      type="checkbox"
-                      checked={allSelected}
-                      onChange={toggleSelectAll}
-                      className="h-4 w-4 rounded border-slate-300"
-                    />
-                  </th>
+                  {!readOnlyTendik && (
+                    <th className="w-10 px-4 py-3 text-center">
+                      <input
+                        type="checkbox"
+                        checked={allSelected}
+                        onChange={toggleSelectAll}
+                        className="h-4 w-4 rounded border-slate-300"
+                      />
+                    </th>
+                  )}
                   <SortableTh label="Nama" sortKey="nama_lengkap" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
                   <SortableTh label="Role" sortKey="role" activeKey={sortKey} dir={sortDir} onSort={toggleSort} align="center" />
                   <SortableTh label="No HP" sortKey="no_hp" activeKey={sortKey} dir={sortDir} onSort={toggleSort} />
@@ -708,23 +735,25 @@ export default function StafPage() {
               <tbody>
                 {sorted.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-4 py-10 text-center text-slate-500">
-                      Belum ada data staf
+                    <td colSpan={readOnlyTendik ? 5 : 6} className="px-4 py-10 text-center text-slate-500">
+                      {readOnlyTendik ? "Belum ada data tendik" : "Belum ada data staf"}
                     </td>
                   </tr>
                 ) : (
                   sorted.map((item) => (
                     <tr key={item.id_data} className="border-b last:border-0 hover:bg-slate-50">
-                      <td className="px-4 py-3 text-center">
-                        <input
-                          type="checkbox"
-                          checked={selected.has(item.id_data)}
-                          onChange={() => toggleSelect(item.id_data)}
-                          disabled={!item.no_hp}
-                          title={!item.no_hp ? "Tidak ada nomor HP" : undefined}
-                          className="h-4 w-4 rounded border-slate-300 disabled:opacity-30"
-                        />
-                      </td>
+                      {!readOnlyTendik && (
+                        <td className="px-4 py-3 text-center">
+                          <input
+                            type="checkbox"
+                            checked={selected.has(item.id_data)}
+                            onChange={() => toggleSelect(item.id_data)}
+                            disabled={!item.no_hp}
+                            title={!item.no_hp ? "Tidak ada nomor HP" : undefined}
+                            className="h-4 w-4 rounded border-slate-300 disabled:opacity-30"
+                          />
+                        </td>
+                      )}
                       <td className="px-4 py-3 font-semibold text-slate-800">{item.nama_lengkap}</td>
                       <td className="px-4 py-3 text-center">
                         <span className={`rounded-full px-3 py-1 text-xs font-semibold ${roleColor[item.role]}`}>
@@ -735,24 +764,26 @@ export default function StafPage() {
                       <td className="px-4 py-3 text-center">{item.uid_fp ?? "-"}</td>
                       <td className="px-4 py-3">
                         <div className="mx-auto flex w-fit overflow-hidden rounded-xl border border-slate-200">
-                          <button
-                            onClick={() => kirimKeMesinFp(item)}
-                            disabled={pushingFpId === item.id_data}
-                            title="Kirim ke Mesin Fingerprint"
-                            className="border-r px-3 py-2 text-indigo-600 hover:bg-indigo-50 disabled:opacity-50"
-                          >
-                            {pushingFpId === item.id_data ? (
-                              <Loader2 size={16} className="animate-spin" />
-                            ) : (
-                              <Fingerprint size={16} />
-                            )}
-                          </button>
+                          {!readOnlyTendik && (
+                            <button
+                              onClick={() => kirimKeMesinFp(item)}
+                              disabled={pushingFpId === item.id_data}
+                              title="Kirim ke Mesin Fingerprint"
+                              className="border-r px-3 py-2 text-indigo-600 hover:bg-indigo-50 disabled:opacity-50"
+                            >
+                              {pushingFpId === item.id_data ? (
+                                <Loader2 size={16} className="animate-spin" />
+                              ) : (
+                                <Fingerprint size={16} />
+                              )}
+                            </button>
+                          )}
 
                           <button
                             onClick={() => cetakKehadiran(item)}
                             disabled={printingId === item.id_user}
                             title="Print Kehadiran"
-                            className="border-r px-3 py-2 text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+                            className={`${readOnlyTendik ? "" : "border-r "}px-3 py-2 text-slate-600 hover:bg-slate-50 disabled:opacity-50`}
                           >
                             {printingId === item.id_user ? (
                               <Loader2 size={16} className="animate-spin" />
@@ -761,21 +792,25 @@ export default function StafPage() {
                             )}
                           </button>
 
-                          <button
-                            onClick={() => openEdit(item)}
-                            title="Edit"
-                            className="border-r px-3 py-2 text-amber-600 hover:bg-amber-50"
-                          >
-                            <Edit size={16} />
-                          </button>
+                          {!readOnlyTendik && (
+                            <>
+                              <button
+                                onClick={() => openEdit(item)}
+                                title="Edit"
+                                className="border-r px-3 py-2 text-amber-600 hover:bg-amber-50"
+                              >
+                                <Edit size={16} />
+                              </button>
 
-                          <button
-                            onClick={() => hapus(item)}
-                            title="Hapus"
-                            className="px-3 py-2 text-red-600 hover:bg-red-50"
-                          >
-                            <Trash2 size={16} />
-                          </button>
+                              <button
+                                onClick={() => hapus(item)}
+                                title="Hapus"
+                                className="px-3 py-2 text-red-600 hover:bg-red-50"
+                              >
+                                <Trash2 size={16} />
+                              </button>
+                            </>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -787,7 +822,7 @@ export default function StafPage() {
         )}
       </section>
 
-      {editing && (
+      {!readOnlyTendik && editing && (
         <Modal title={`Edit Staf - ${editing.nama_lengkap}`} onClose={() => setEditing(null)}>
           <div className="space-y-4">
             <div>
@@ -841,7 +876,7 @@ export default function StafPage() {
         </Modal>
       )}
 
-      {modalTambah && (
+      {!readOnlyTendik && modalTambah && (
         <Modal title="Tambah Staf" onClose={() => setModalTambah(false)}>
           <div className="space-y-4">
             <div>
@@ -925,7 +960,7 @@ export default function StafPage() {
         </Modal>
       )}
 
-      {modalKirimWa && (
+      {!readOnlyTendik && modalKirimWa && (
         <Modal title="Kirim WhatsApp" onClose={() => !sendingWa && setModalKirimWa(false)}>
           <div className="space-y-4">
             <div>

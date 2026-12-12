@@ -1,8 +1,8 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { useRouter } from "next/navigation"
-import { getUser, isAllowedAdmin } from "@/lib/auth"
+import { usePathname, useRouter } from "next/navigation"
+import { getDefaultRoute, getUser, isAllowedAdmin, isRouteAllowed } from "@/lib/auth"
 
 export default function ProtectedRoute({
   children,
@@ -10,6 +10,7 @@ export default function ProtectedRoute({
   children: React.ReactNode
 }) {
   const router = useRouter()
+  const pathname = usePathname()
   const [ready, setReady] = useState(false)
 
   useEffect(() => {
@@ -20,8 +21,13 @@ export default function ProtectedRoute({
       return
     }
 
+    if (!isRouteAllowed(user, pathname)) {
+      router.replace(getDefaultRoute(user))
+      return
+    }
+
     setReady(true)
-  }, [router])
+  }, [router, pathname])
 
   if (!ready) {
     return (

@@ -1,9 +1,26 @@
 import { UserLogin } from "@/types/auth"
 
-export const ADMIN_ROLES = ["admin"]
+export const ADMIN_ROLES = ["admin", "admintendik"]
 
 export const getUserRole = (user: UserLogin | null) => {
   return user?.role || user?.nama_role || user?.roles?.nama_role || null
+}
+
+export const isAdminTendik = (user: UserLogin | null) => {
+  return getUserRole(user) === "admintendik"
+}
+
+export const getDefaultRoute = (user: UserLogin | null) => {
+  return isAdminTendik(user) ? "/staf" : "/dashboard"
+}
+
+export const isRouteAllowed = (user: UserLogin | null, pathname: string) => {
+  const role = getUserRole(user)
+  if (!role || !ADMIN_ROLES.includes(role)) return false
+  if (role === "admintendik") {
+    return pathname === "/staf" || pathname.startsWith("/staf/")
+  }
+  return true
 }
 
 export const saveAuth = (token: string, user: UserLogin) => {

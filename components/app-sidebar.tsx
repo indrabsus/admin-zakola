@@ -1,6 +1,7 @@
 "use client"
 
 import LoadingLink from "@/components/loading-link"
+import { getUser, isAdminTendik } from "@/lib/auth"
 import { usePathname } from "next/navigation"
 import { useState } from "react"
 import {
@@ -33,10 +34,15 @@ const menus = [
   { title: "Backup & Restore", href: "/backup-restore", icon: DatabaseBackup },
 ]
 
+const tendikMenus = [
+  { title: "Data Tendik", href: "/staf", icon: Contact },
+]
+
 export default function AppSidebar() {
   const pathname = usePathname()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
+  const visibleMenus = isAdminTendik(getUser()) ? tendikMenus : menus
 
   return (
     <>
@@ -67,6 +73,7 @@ export default function AppSidebar() {
         />
 
         <SidebarMenu
+          items={visibleMenus}
           pathname={pathname}
           collapsed={collapsed}
           onMenuClick={() => {}}
@@ -92,6 +99,7 @@ export default function AppSidebar() {
         <SidebarHeader collapsed={false} onToggle={() => {}} hideToggle />
 
         <SidebarMenu
+          items={visibleMenus}
           pathname={pathname}
           collapsed={false}
           onMenuClick={() => setMobileOpen(false)}
@@ -140,17 +148,19 @@ function SidebarHeader({
 }
 
 function SidebarMenu({
+  items,
   pathname,
   collapsed,
   onMenuClick,
 }: {
+  items: typeof menus
   pathname: string
   collapsed: boolean
   onMenuClick: () => void
 }) {
   return (
     <nav className="space-y-2">
-      {menus.map((menu) => {
+      {items.map((menu) => {
         const Icon = menu.icon
         const active = pathname === menu.href || pathname.startsWith(`${menu.href}/`)
 

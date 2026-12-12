@@ -4,7 +4,7 @@ import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { ShieldCheck } from "lucide-react"
 import { API_URL } from "@/lib/api"
-import { isAllowedAdmin, saveAuth } from "@/lib/auth"
+import { getDefaultRoute, isAllowedAdmin, saveAuth } from "@/lib/auth"
 
 export default function LoginPage() {
   const router = useRouter()
@@ -53,7 +53,7 @@ export default function LoginPage() {
 
       saveAuth(token, user)
 
-      router.push("/dashboard")
+      router.push(getDefaultRoute(user))
     } catch {
       setError("Tidak bisa terhubung ke server")
     } finally {
