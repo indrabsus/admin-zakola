@@ -70,7 +70,7 @@ const STATUS_IZIN_LABEL: Record<string, string> = {
 
 const BATAS_TERLAMBAT_MENIT: Record<StafRole, number> = {
   guru: 6 * 60 + 31, // > 06:31
-  tendik: 6 * 60 + 39, // >= 06:40 dianggap terlambat
+  tendik: 6 * 60 + 40, // > 06:40 (mulai 06:41 dianggap terlambat)
 }
 
 const PENANDATANGAN: Record<StafRole, { jabatan: string; nama: string }> = {
