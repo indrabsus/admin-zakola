@@ -68,7 +68,15 @@ const STATUS_IZIN_LABEL: Record<string, string> = {
   "3": "IZIN",
 }
 
-const BATAS_TERLAMBAT_MENIT = 6 * 60 + 31 // 06:31
+const BATAS_TERLAMBAT_MENIT: Record<StafRole, number> = {
+  guru: 6 * 60 + 31, // > 06:31
+  tendik: 6 * 60 + 39, // >= 06:40 dianggap terlambat
+}
+
+const PENANDATANGAN: Record<StafRole, { jabatan: string; nama: string }> = {
+  guru: { jabatan: "Koordinator PKG", nama: "Moch Nafsir S.PdI" },
+  tendik: { jabatan: "Kepala TU", nama: "Dwi Muhammad Wicaksono,. S.Pd" },
+}
 
 const formatJam = (tanggalWaktu: string) => {
   const [, jam] = tanggalWaktu.split(" ")
@@ -107,6 +115,8 @@ const printKehadiranBulanan = (staf: StafItem, absen: AbsenItem[], year: number,
 
   const namaBulan = new Date(year, month - 1, 1).toLocaleDateString("id-ID", { month: "long", year: "numeric" })
   const tanggalCetak = new Date().toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" })
+  const batasTerlambat = BATAS_TERLAMBAT_MENIT[staf.role]
+  const penandatangan = PENANDATANGAN[staf.role]
 
   const rowsHtml = getWorkingDays(year, month)
     .map((date) => {
@@ -128,7 +138,7 @@ const printKehadiranBulanan = (staf: StafItem, absen: AbsenItem[], year: number,
 
         if (masuk) {
           datang = formatJam(masuk.waktu)
-          if (jamKeMenit(datang) > BATAS_TERLAMBAT_MENIT) {
+          if (jamKeMenit(datang) > batasTerlambat) {
             datangStyle = "color:#dc2626;font-weight:bold"
           }
         }
@@ -212,9 +222,9 @@ const printKehadiranBulanan = (staf: StafItem, absen: AbsenItem[], year: number,
 
         <div class="ttd">
           <div>Cimahi, ${tanggalCetak}</div>
-          <div>Koordinator PKG</div>
+          <div>${escapeHtml(penandatangan.jabatan)}</div>
           <div class="spasi"></div>
-          <div><b>Moch Nafsir S.PdI</b></div>
+          <div><b>${escapeHtml(penandatangan.nama)}</b></div>
         </div>
       </body>
     </html>
